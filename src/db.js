@@ -1,6 +1,11 @@
-import "dotenv/config";
+import dns from "node:dns";
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
+import dotenv from "dotenv";
+
+dotenv.config({ override: true });
 import { MongoClient } from "mongodb";
 import { randomUUID } from "node:crypto";
+
 export const env = process.env,
   id = randomUUID,
   origin = env.CLIENT_URL || "http://localhost:3000",
