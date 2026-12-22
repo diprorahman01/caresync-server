@@ -3,7 +3,17 @@ import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 const db = await MongoMemoryServer.create({
   binary: { version: "7.0.14" },
-  instance: { ip: "127.0.0.1" },
+  instance: {
+    ip: "127.0.0.1",
+    args:
+      process.platform === "linux"
+        ? [
+            "--nounixsocket",
+            "--setParameter",
+            "diagnosticDataCollectionEnabled=false",
+          ]
+        : [],
+  },
 });
 Object.assign(process.env, {
   MONGODB_URI: db.getUri("caresync_demo"),
