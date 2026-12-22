@@ -17,6 +17,7 @@ async function reconcile(s) {
     await slots.updateOne(filter, {
       $set: {
         payment: "Paid",
+        room: id(),
         status: "Confirmed",
         paidAt: new Date(),
         transaction: s.payment_intent,
@@ -63,6 +64,7 @@ export function payments(app) {
             {
               $set: {
                 payment: "Paid",
+                room: id(),
                 status: "Confirmed",
                 paidAt: new Date(),
                 transaction: "DEMO-" + id(),
