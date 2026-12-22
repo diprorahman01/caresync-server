@@ -54,12 +54,23 @@ if (demo) {
             "Bluebell Clinic",
             "Lakeview Health",
           ][i % 3],
-          license: "DEMO-" + (570 + i),
+          license: i < 6 ? "DEMO-" + (570 + i) : "",
           avatar:
             ["/1.jpg", "/0.jpg", "/3.jpg", "/4.jpg", "/5.jpg", "/0.jpg"][i] ||
             "",
           rating: 4.9 - i * 0.1,
-          bio: "MBBS • Specialist consultation",
+          bio:
+            i < 6
+              ? "MBBS • " +
+                [
+                  "Heart health and high blood pressure",
+                  "Migraine and headache",
+                  "Child health and growth",
+                  "Skin care and acne",
+                  "Joint pain and sports injuries",
+                  "General checkups and follow-up visits",
+                ][i]
+              : "",
           demo: true,
         },
       },
