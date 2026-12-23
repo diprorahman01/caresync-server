@@ -16,6 +16,7 @@ const db = await MongoMemoryServer.create({
   },
 });
 Object.assign(process.env, {
+  CARESYNC_ISOLATED: "1", SSL_LOCAL_RELAY:"false", SSLCOMMERZ_STORE_ID:"", SSLCOMMERZ_STORE_PASSWORD:"", PAYMENT_CALLBACK_ORIGIN:"",
   MONGODB_URI: db.getUri("caresync_demo"),
   JWT_SECRET: randomBytes(48).toString("hex"),
   CLIENT_URL: "http://localhost:3000",
