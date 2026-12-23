@@ -29,6 +29,12 @@ import { receipt } from "./receipt.js";
 const app = express();
 
 app.disable("x-powered-by");
+if (env.RENDER === "true") app.set("trust proxy",1);
+app.use((req,res,next)=>{
+  res.set("X-Content-Type-Options","nosniff");
+  res.set("Cache-Control","no-store");
+  next();
+});
 
 // ========================================
 // CORS CONFIGURATION
@@ -80,6 +86,7 @@ app.use(
 app.get("/api/health", (req, res) => {
   res.json({
     ok: true,
+    assistant:env.OPENAI_API_KEY?.trim() ? "configured" : "directory",
     message: "CareSync API is running",
     stripe: Boolean(
       env.STRIPE_SECRET_KEY?.startsWith(
