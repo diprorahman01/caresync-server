@@ -126,6 +126,24 @@ export function auth(app) {
         ])
           u[k] = str(b[k], 500);
       }
+      if (b.image) {
+        check(env.IMGBB_KEY, "Profile photo upload is not configured", 503);
+        const image = b.image;
+        check(typeof image === "string" && image.length <= 2796204 && /^[A-Za-z0-9+/]+={0,2}$/.test(image), "Invalid profile photo");
+        const bytes = Buffer.from(image, "base64");
+        const jpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+        const png = bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+        const webp = bytes.toString("ascii",0,4) === "RIFF" && bytes.toString("ascii",8,12) === "WEBP";
+        check(bytes.length <= 2 * 1024 * 1024 && (jpeg || png || webp), "Choose a JPG, PNG or WebP photo up to 2 MB");
+        check(!(await users.findOne({email})), "Email already registered", 409);
+        const form = new FormData();
+        form.append("image", image);
+        const response = await fetch("https://api.imgbb.com/1/upload?key=" + encodeURIComponent(env.IMGBB_KEY), {method:"POST",body:form,signal:AbortSignal.timeout(15000)}).catch(() => null);
+        check(response?.ok, "Photo upload unavailable. Try again or remove the photo.", 503);
+        const result = await response.json();
+        check(result.success && /^https:\/\//.test(result.data?.url || ""), "Photo upload failed", 503);
+        u.avatar = result.data.url;
+      }
       await users.insertOne(u);
       session(u, res);
     },

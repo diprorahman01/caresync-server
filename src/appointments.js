@@ -82,6 +82,11 @@ export function appointments(app) {
     "/api/appointments",
     guard("patient", "operator"),
     async ({ user: u }, r) => {
+      const owner = { [u.role === "patient" ? "patient" : "doctor"]: u._id };
+      const missing = await slots.find({...owner, mode:"Online", payment:"Paid", status:{$in:["Confirmed","In-Progress"]}, $or:[{room:{$exists:false}},{room:null},{room:""}]}).toArray();
+      for (const visit of missing) {
+        await slots.updateOne({_id:visit._id,...owner,mode:"Online",payment:"Paid",status:{$in:["Confirmed","In-Progress"]},$or:[{room:{$exists:false}},{room:null},{room:""}]},{$set:{room:id()}});
+      }
       r.json(
         await slots
           .find(
