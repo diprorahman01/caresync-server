@@ -266,6 +266,12 @@ export function payments(app) {
           409
         );
 
+        if (body.release === true && !appointment.checkout) return res.json({url:clientURL+"/cancel"});
+        if(demo && !stripe && !app.locals.sslEnabled && body.simulate===true){
+          const saved=await slots.updateOne({...filter,checkout:{$exists:false}},{$set:{payment:"Paid",provider:"demo",room:id(),status:"Confirmed",paidAt:new Date(),transaction:"DEMO-"+id()}});
+          check(saved.modifiedCount,"Refresh appointments",409);
+          return res.json({url:clientURL+"/success"});
+        }
         // Check Stripe configuration
         check(
           stripe,
