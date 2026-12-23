@@ -1,14 +1,24 @@
 import dns from "node:dns";
-dns.setServers(["8.8.8.8", "8.8.4.4"]);
+
 import dotenv from "dotenv";
 
-dotenv.config({ override: true });
+if (!process.env.CARESYNC_ISOLATED)
+  dotenv.config({ override: process.env.NODE_ENV !== "production" });
+if (process.env.NODE_ENV !== "production" && !process.env.CARESYNC_ISOLATED)
+  dns.setServers(["8.8.8.8", "8.8.4.4"]);
+if (
+  process.env.NODE_ENV === "production" &&
+  !/^https:\/\/[a-z0-9.-]+$/i.test(process.env.CLIENT_URL || "")
+)
+  throw Error(
+    "Set CLIENT_URL to the HTTPS frontend origin without a trailing slash",
+  );
 import { MongoClient } from "mongodb";
 import { randomUUID } from "node:crypto";
 
 export const env = process.env,
   id = randomUUID,
-  origin = env.CLIENT_URL || "http://localhost:3000",
+  origin = env.CLIENT_URL?.replace(/\/+$/, "") || "http://localhost:3000",
   demo =
     env.DEMO === "true" &&
     /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin) &&
@@ -21,6 +31,12 @@ export const client = await new MongoClient(env.MONGODB_URI).connect(),
   slots = db.collection("slots"),
   departments = db.collection("departments"),
   tickets = db.collection("tickets");
+if (
+  env.NODE_ENV === "production" &&
+  (await users.findOne({ demo: true }, { projection: { _id: 1 } }))
+) {
+  throw Error("Use a separate database without public local demo credentials");
+}
 await users.createIndex({ email: 1 }, { unique: true });
 await slots.createIndex(
   { doctor: 1, date: 1, minutes: 1 },
