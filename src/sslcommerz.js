@@ -21,7 +21,7 @@ const host = "https://sandbox.sslcommerz.com";
 
 const sessions = db.collection("ssl_sessions");
 
-const base = (env.PAYMENT_CALLBACK_ORIGIN || "")
+const base = (env.PAYMENT_CALLBACK_ORIGIN || env.RENDER_EXTERNAL_URL || "")
   .trim()
   .replace(/\/$/, "");
 
@@ -188,35 +188,15 @@ async function settle(a, val) {
 export function sslPayments(app) {
   app.locals.sslEnabled = false;
 
-  if (
-    !demo ||
-    env.SSL_LOCAL_RELAY !== "true"
-  ) {
-    return;
-  }
-
-  // Separate callback server
-  const relay = express();
-
-  relay.get("/health", (req, res) => {
-    res.json({
-      relay: true,
-    });
-  });
-
-  relay.use(
-    express.urlencoded({
-      extended: false,
-      limit: "32kb",
-    })
-  );
-
-  // ======================================
-  // SUCCESS, FAIL, CANCEL AND IPN
-  // ======================================
-
+  const local = demo && env.SSL_LOCAL_RELAY === "true";
+  const configured = Boolean(store && password && /^https:\/\/[a-z0-9.-]+$/i.test(base));
+  if (!configured) return;
+  // Only the explicitly enabled local tunnel needs its own HTTP listener.
+  const relay = local ? express() : app;
+  if(local) relay.get("/health",(_,r)=>r.json({relay:true}));
   relay.post(
     "/api/ssl/:action",
+    express.urlencoded({ extended:false, limit:"32kb" }),
     async (req, res) => {
       const action = req.params.action;
 
@@ -295,35 +275,19 @@ export function sslPayments(app) {
   );
 
   // ======================================
-  // START CALLBACK SERVER ON PORT 5052
-  // ======================================
+  if(local){
+    relay.listen(5052,"127.0.0.1",()=>{app.locals.sslEnabled=true})
+      .on("error",e=>console.error("Local callback relay unavailable",e.code));
+  }else {
+    app.locals.sslEnabled=true;
+  }
 
-  relay
-    .listen(5052, "127.0.0.1")
-.once("listening", () => {
-      app.locals.sslEnabled = Boolean(
-        store &&
-          password &&
-          /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(
-            base
-          )
-      );
-
-      console.log(
-        "SSL relay on 5052. Configured:",
-        app.locals.sslEnabled
-      );
-    })
-    .on("error", (e) => {
-      console.error(
-        "SSL relay failed",
-        e.code
-      );
-    });
-
-  // ======================================
-  // INITIATE PAYMENT
-  // ======================================
+  app.post("/api/ssl/status/:id",patient,async(req,res)=>{
+    const a=await slots.findOne({_id:req.params.id,patient:req.user._id,provider:"sslcommerz"});
+    check(a && a.checkout,"Checkout unavailable",404);
+    const result=await settle(a);
+    res.json({paid:result==="/success",pending:!result});
+  });
 
   app.post(
     "/api/ssl/pay/:id",
