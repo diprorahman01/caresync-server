@@ -1,4 +1,13 @@
-import { users, departments, slots, id, schedule, demo, client } from "./db.js";
+import {
+  users,
+  departments,
+  slots,
+  id,
+  schedule,
+  demo,
+  client,
+  env,
+} from "./db.js";
 import bcrypt from "bcryptjs";
 const names = [
   "Cardiology",
@@ -14,8 +23,23 @@ for (const name of names)
     { $setOnInsert: { name } },
     { upsert: true },
   );
-if (demo) {
-  const hash = await bcrypt.hash("Admin@1234", 10);
+const hosted =
+  !demo && env.NODE_ENV === "production" && env.SEED_EVALUATION === "true";
+if (hosted) {
+  const credentials = [
+    env.EVAL_PATIENT_PASSWORD,
+    env.EVAL_DOCTOR_PASSWORD,
+    env.EVAL_ADMIN_PASSWORD,
+  ];
+  if (
+    new Set(credentials).size !== 3 ||
+    credentials.some((x) => !x || x.length < 16 || Buffer.byteLength(x) > 72)
+  )
+    throw Error(
+      "Set three different private evaluation passwords of 16 to 72 bytes",
+    );
+}
+if (demo || hosted) {
   for (const [i, name] of [
     "Dr. Farhan Ahmed",
     "Dr. Nabila Karim",
@@ -37,6 +61,16 @@ if (demo) {
         "patient",
         "admin",
       ][i] + "@caresync.com";
+    const secret = demo
+      ? "Admin@1234"
+      : i === 7
+        ? env.EVAL_ADMIN_PASSWORD
+        : i === 6
+          ? env.EVAL_PATIENT_PASSWORD
+          : i === 0
+            ? env.EVAL_DOCTOR_PASSWORD
+            : id();
+    const hash = await bcrypt.hash(secret, 10);
     const user = await users.findOneAndUpdate(
       { email },
       {
@@ -71,13 +105,22 @@ if (demo) {
                   "General checkups and follow-up visits",
                 ][i]
               : "",
-          demo: true,
+          demo,
+          evaluation: hosted,
         },
       },
       { upsert: true, returnDocument: "after" },
     );
-    if (i < 6 && user.demo)
-      for (let day = 1; day <= 4; day++)
+    if (
+      i < 6 &&
+      (demo
+        ? user.demo
+        : user.evaluation &&
+          user.role === "operator" &&
+          user.verified &&
+          !user.suspended)
+    )
+      for (let day = 1; day <= (hosted ? 14 : 4); day++)
         for (const start of ["10:00", "11:00", "15:00"]) {
           const date = new Date(Date.now() + day * 86400000 + 21600000)
             .toISOString()
