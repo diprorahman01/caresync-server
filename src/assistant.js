@@ -125,7 +125,52 @@ async function openaiRoute(names, questions) {
 }
 
 // Google Gemini — primary AI provider
+
 async function geminiRoute(names, questions) {
+  const deadline = Date.now() + 60000;
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      console.info(
+        `[CareSync AI] Gemini attempt ${attempt}/3`
+      );
+
+      return await geminiRequest(
+        names,
+        questions,
+        Math.min(25000, deadline - Date.now())
+      );
+
+    } catch (error) {
+      const retryable =
+        /^Gemini HTTP (500|502|503|504)$/.test(error.message) ||
+        error.name === "TimeoutError" ||
+        error.name === "AbortError";
+
+      const delay = 2000 * Math.pow(2, attempt - 1)
+        + Math.floor(Math.random() * 500);
+
+      if (
+        !retryable ||
+        attempt === 3 ||
+        Date.now() + delay + 1000 >= deadline
+      ) {
+        throw error;
+      }
+
+      console.warn(
+        `[CareSync AI] Temporary failure. Retrying in ${delay}ms`
+      );
+
+      await new Promise(resolve =>
+        setTimeout(resolve, delay)
+      );
+    }
+  }
+}
+
+async function geminiRequest(names, questions, timeoutMs) {
+
   const model = (
     env.GEMINI_MODEL || "gemini-helium"
   ).trim();
@@ -149,7 +194,7 @@ async function geminiRoute(names, questions) {
       },
 
       // Increased from 20 seconds to 60 seconds
-      signal: AbortSignal.timeout(60000),
+      signal: AbortSignal.timeout(timeoutMs),
 
       body: JSON.stringify({
         systemInstruction: {
