@@ -99,13 +99,20 @@ export function auth(app) {
           Buffer.byteLength(password) <= 72,
         "Use 6–72 bytes with uppercase and lowercase letters",
       );
+      const avatar = str(b.avatar, 501);
+      if (avatar) {
+        check(!b.image, "Choose either an image URL or a file");
+        const url = URL.canParse(avatar) ? new URL(avatar) : null;
+        check(avatar.length <= 500 && url?.protocol === "https:" && !url.username && !url.password,
+          "Enter a public HTTPS image URL without login details (500 characters maximum)");
+      }
       const u = {
         _id: id(),
         name: str(b.name),
         email,
         role: b.role,
         hash: await bcrypt.hash(password, 12),
-        avatar: str(b.avatar, 500),
+        avatar,
         verified: false,
       };
       if (u.role === "operator") {
