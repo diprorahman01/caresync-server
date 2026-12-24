@@ -57,6 +57,15 @@ if (hosted) {
 }
 
 if (demo || hosted) {
+  // Extra fictional profiles use reserved addresses and distinct initials.
+  const extra = [
+    ["Dr. Tania Noor", "TN", "#226b86", "Heart health and preventive cardiology"],
+    ["Dr. Mahir Alam", "MA", "#604698", "Headache and nerve conditions"],
+    ["Dr. Sadia Rahman", "SR", "#176853", "Child development and routine checkups"],
+    ["Dr. Imran Kabir", "IK", "#913e67", "Skin conditions and acne"],
+    ["Dr. Tahmina Haque", "TH", "#345497", "Knee and shoulder injuries"],
+    ["Dr. Reza Karim", "RK", "#664394", "General checkups and follow-up visits"],
+  ];
   for (const [i, name] of [
     "Dr. Farhan Ahmed",
     "Dr. Nabila Karim",
@@ -66,8 +75,12 @@ if (demo || hosted) {
     "Dr. Nasrin Ali",
     "Demo Patient",
     "Demo Admin",
+    ...extra.map(([name]) => name),
   ].entries()) {
-    const email =
+    const profile = extra[i - 8];
+    const specialty = profile ? i - 8 : i;
+    const location = (specialty + (profile ? 1 : 0)) % 3;
+    const email = profile ? `specialist-${specialty + 1}@caresync.invalid` :
       [
         "doctor",
         "neuro",
@@ -103,16 +116,18 @@ if (demo || hosted) {
           name,
           hash,
           role,
-          verified: i < 6,
-          department: names[i] || "",
-          city: ["Dhaka", "Chattogram", "Sylhet"][i % 3],
+          verified: role === "operator",
+          department: names[specialty] || "",
+          city: ["Dhaka", "Chattogram", "Sylhet"][location],
           clinic: [
             "Maple Medical Centre",
             "Bluebell Clinic",
             "Lakeview Health",
-          ][i % 3],
-          license: i < 6 ? "DEMO-" + (570 + i) : "",
-          avatar:
+          ][location],
+          license: role === "operator" ? "DEMO-" + (570 + i) : "",
+          avatar: profile ? "data:image/svg+xml," + encodeURIComponent(
+            `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${profile[2]}"/><text x="50" y="62" text-anchor="middle" font-family="sans-serif" font-size="34" fill="white">${profile[1]}</text></svg>`
+          ) :
             [
               "/1.jpg",
               "/0.jpg",
@@ -121,8 +136,8 @@ if (demo || hosted) {
               "/5.jpg",
               "/0.jpg",
             ][i] || "",
-          rating: 4.9 - i * 0.1,
-          bio:
+          rating: profile ? null : 4.9 - i * 0.1,
+          bio: profile ? "MBBS • " + profile[3] :
             i < 6
               ? "MBBS \u2022 " +
                 [
@@ -193,7 +208,8 @@ if (demo || hosted) {
     }
 
     if (
-      i < 6 &&
+      role === "operator" &&
+      (!profile || user.license === "DEMO-" + (570 + i)) &&
       (demo
         ? user.demo
         : user.evaluation &&
@@ -227,7 +243,7 @@ if (demo || hosted) {
                       start === "11:00"
                         ? "Online"
                         : "In-person",
-                    fee: 700 + 100 * i,
+                    fee: profile ? 750 + 100 * specialty : 700 + 100 * i,
                   }),
                 },
               },
