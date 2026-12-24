@@ -87,6 +87,7 @@ export function analytics(app) {
               fee: 1,
               date: 1,
               payment: 1,
+              provider: 1,
               transaction: 1,
               paidAt: 1,
               status: 1,
