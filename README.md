@@ -4,7 +4,7 @@ Express and MongoDB handle signed JWTs, verified specialist search, doctor sched
 
 [CareSync website](https://caresync-client-tau.vercel.app) · [Frontend source](https://github.com/diprorahman01/caresync-client)
 
-For a disposable demo use http://localhost:5000/api/health. The persistent development server defaults to port 5051. The API is ready when the deployed /api/health returns JSON and /api/config lists the expected departments.
+For a disposable demo use http://localhost:5000/api/health. The persistent server defaults to port 5051 when PORT is unset. The example file sets PORT to 5000. The API is ready when the deployed /api/health returns JSON and /api/config lists the expected departments.
 
 ## Start a disposable demo
 
@@ -34,7 +34,15 @@ The seed command creates the department list. To add fictional profiles and two 
 - STRIPE_SECRET_KEY accepts a test key only. Set STRIPE_WEBHOOK_SECRET for the signed endpoint /api/webhook. Subscribe to checkout.session.completed, checkout.session.expired and checkout.session.async_payment_succeeded. Use Stripe test mode with BDT card checkout. Confirm the paid transaction in the admin dashboard.
 - GOOGLE_CLIENT_ID must match a web client authorized for the exact frontend origin. New Google users are patients.
 - IMGBB_KEY enables public avatar uploads. Never upload clinical documents.
-- OPENAI_API_KEY enables department routing through chat completions. OPENAI_MODEL selects the model. Without a key, replies are explicitly directory-only. Only use fictional prompts.
+- Set `GEMINI_API_KEY` and explicitly set `GEMINI_MODEL=gemini-3.5-flash-lite` to match the hosted assistant. The code default is a different model. Only the backend needs the key.
+- `OPENAI_API_KEY` and `OPENAI_MODEL` are optional for a separate fallback. Leave the key blank for Gemini only. When no provider succeeds, the response is labelled directory only. Use fictional prompts only.
+- For a quick check, sign in as a patient and ask a sample question. Check the AI guidance label and the Render log for a validated response. On HTTP 429 check the project's model quotas. On 503 or timeout check provider availability and request duration.
+
+## Registration and transactions
+
+Registration accepts either `avatar` (a public HTTPS URL of at most 500 characters without embedded credentials) or `image` (a base64 JPG, PNG or WebP up to 2 MB decoded). Both are optional. Only file uploads require ImgBB.
+
+The admin overview returns the stored `provider` alongside the payment status, transaction ID and timestamp. Values include `stripe`, `sslcommerz` and `demo` for local simulation. Older records can have no provider. Confirm payment using the payment status, not the presence of a provider.
 
 ## Booking design
 
