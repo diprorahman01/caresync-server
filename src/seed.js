@@ -56,6 +56,8 @@ if (hosted) {
   }
 }
 
+const slotWrites = [];
+
 if (demo || hosted) {
   // Extra fictional profiles use reserved addresses and distinct initials.
   const extra = [
@@ -105,59 +107,62 @@ if (demo || hosted) {
             ? env.EVAL_DOCTOR_PASSWORD
             : id();
 
-    const hash = await bcrypt.hash(secret, 10);
-
-    const user = await users.findOneAndUpdate(
-      { email },
-      {
-        $setOnInsert: {
-          _id: id(),
-          email,
-          name,
-          hash,
-          role,
-          verified: role === "operator",
-          department: names[specialty] || "",
-          city: ["Dhaka", "Chattogram", "Sylhet"][location],
-          clinic: [
-            "Maple Medical Centre",
-            "Bluebell Clinic",
-            "Lakeview Health",
-          ][location],
-          license: role === "operator" ? "DEMO-" + (570 + i) : "",
-          avatar: profile ? "data:image/svg+xml," + encodeURIComponent(
-            `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${profile[2]}"/><text x="50" y="62" text-anchor="middle" font-family="sans-serif" font-size="34" fill="white">${profile[1]}</text></svg>`
-          ) :
-            [
-              "/1.jpg",
-              "/0.jpg",
-              "/3.jpg",
-              "/4.jpg",
-              "/5.jpg",
-              "/0.jpg",
-            ][i] || "",
-          rating: profile ? null : 4.9 - i * 0.1,
-          bio: profile ? "MBBS • " + profile[3] :
-            i < 6
-              ? "MBBS \u2022 " +
-                [
-                  "Heart health and high blood pressure",
-                  "Migraine and headache",
-                  "Child health and growth",
-                  "Skin care and acne",
-                  "Joint pain and sports injuries",
-                  "General checkups and follow-up visits",
-                ][i]
-              : "",
-          demo,
-          evaluation: hosted,
+    // Existing seeded accounts do not need a new password hash on every wake-up.
+    let user = await users.findOne({ email });
+    if (!user) {
+      const hash = await bcrypt.hash(secret, 10);
+      user = await users.findOneAndUpdate(
+        { email },
+        {
+          $setOnInsert: {
+            _id: id(),
+            email,
+            name,
+            hash,
+            role,
+            verified: role === "operator",
+            department: names[specialty] || "",
+            city: ["Dhaka", "Chattogram", "Sylhet"][location],
+            clinic: [
+              "Maple Medical Centre",
+              "Bluebell Clinic",
+              "Lakeview Health",
+            ][location],
+            license: role === "operator" ? "DEMO-" + (570 + i) : "",
+            avatar: profile ? "data:image/svg+xml," + encodeURIComponent(
+              `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${profile[2]}"/><text x="50" y="62" text-anchor="middle" font-family="sans-serif" font-size="34" fill="white">${profile[1]}</text></svg>`
+            ) :
+              [
+                "/1.jpg",
+                "/0.jpg",
+                "/3.jpg",
+                "/4.jpg",
+                "/5.jpg",
+                "/0.jpg",
+              ][i] || "",
+            rating: profile ? null : 4.9 - i * 0.1,
+            bio: profile ? "MBBS • " + profile[3] :
+              i < 6
+                ? "MBBS \u2022 " +
+                  [
+                    "Heart health and high blood pressure",
+                    "Migraine and headache",
+                    "Child health and growth",
+                    "Skin care and acne",
+                    "Joint pain and sports injuries",
+                    "General checkups and follow-up visits",
+                  ][i]
+                : "",
+            demo,
+            evaluation: hosted,
+          },
         },
-      },
-      {
-        upsert: true,
-        returnDocument: "after",
-      },
-    );
+        {
+          upsert: true,
+          returnDocument: "after",
+        },
+      );
+    }
 
     // Synchronize only the three hosted evaluator accounts.
     if (hosted && [0, 6, 7].includes(i)) {
@@ -177,6 +182,7 @@ if (demo || hosted) {
         await bcrypt.compare(secret, user.hash);
 
       if (!passwordMatches) {
+        const hash = await bcrypt.hash(secret, 10);
         const result = await users.updateOne(
           {
             _id: user._id,
@@ -225,10 +231,12 @@ if (demo || hosted) {
             .toISOString()
             .slice(0, 10);
 
-          try {
-            await slots.updateOne(
-              { _id: user._id + date + start },
-              {
+          // Batch the idempotent slot upserts instead of hundreds of sequential
+          // network round trips. Existing bookings and doctor edits are untouched.
+          slotWrites.push({
+            updateOne: {
+              filter: { _id: user._id + date + start },
+              update: {
                 $setOnInsert: {
                   doctor: user._id,
                   doctorName: name,
@@ -247,14 +255,27 @@ if (demo || hosted) {
                   }),
                 },
               },
-              { upsert: true },
-            );
-          } catch (e) {
-            if (e.code !== 11000) throw e;
-          }
+              upsert: true,
+            },
+          });
         }
       }
     }
+  }
+}
+
+if (slotWrites.length) {
+  try {
+    await slots.bulkWrite(slotWrites, { ordered: false });
+  } catch (error) {
+    // An existing active overlapping doctor slot can legitimately collide with
+    // a demo slot because of the unique time index. All other errors must surface.
+    if (
+      !Array.isArray(error.writeErrors) ||
+      !error.writeErrors.length ||
+      error.writeErrors.some((entry) => entry.code !== 11000) ||
+      error.result?.getWriteConcernError?.()
+    ) throw error;
   }
 }
 
